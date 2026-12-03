@@ -420,9 +420,58 @@ ui:
       httpGet:
         path: /
         port: 3000
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 768Mi
     containerSecurityContext:
+      # entrypoint.sh rewrites NEXT_PUBLIC_* placeholders in place and Next writes .next/cache.
       readOnlyRootFilesystem: false
       runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+      seccompProfile:
+        type: RuntimeDefault
+
+  # Egress only: DNS, in-namespace api/otel, and HTTPS to the public internet (GitHub OAuth, public API URL).
+  networkPolicy:
+    enabled: true
+    egress:
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: kube-system
+            podSelector:
+              matchLabels:
+                k8s-app: kube-dns
+        ports:
+          - protocol: UDP
+            port: 53
+          - protocol: TCP
+            port: 53
+      - to:
+          - podSelector: {}
+        ports:
+          - protocol: TCP
+            port: 8000
+          - protocol: TCP
+            port: 4318
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except:
+                - 10.0.0.0/8
+                - 172.16.0.0/12
+                - 192.168.0.0/16
+                - 169.254.0.0/16
+        ports:
+          - protocol: TCP
+            port: 443
 
   service:
     enabled: true
